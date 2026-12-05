@@ -386,17 +386,21 @@ function M.open_ticket_window()
 
     -- Create Ticket
     vim.keymap.set("n", "c", function()
-        local out_show, c_show = api.exec({ "ticket", "show", "0" })
-        if c_show ~= 0 or #out_show == 0 then
-            vim.notify("Failed to get ticket format.", vim.log.levels.ERROR)
+        -- Fossil's ticket report omits its header when there are no tickets.
+        local fields, code = api.exec({
+            "sql",
+            "--readonly",
+            "--noheader",
+            "--list",
+            [[
+                SELECT name FROM pragma_table_info('ticket')
+                WHERE name NOT IN ('tkt_id', 'tkt_uuid', 'tkt_mtime', 'tkt_ctime')
+                ORDER BY name != 'title', cid;
+            ]],
+        })
+        if code ~= 0 or fields[1] ~= "title" then
+            vim.notify("Failed to get ticket fields.", vim.log.levels.ERROR)
             return
-        end
-        local all_headers = parse_tsv(out_show[1])
-        local fields = { "title" }
-        for _, h in ipairs(all_headers) do
-            if h ~= "tkt_id" and h ~= "tkt_uuid" and h ~= "tkt_mtime" and h ~= "tkt_ctime" and h ~= "title" then
-                table.insert(fields, h)
-            end
         end
 
         local args = { "ticket", "add" }
